@@ -32,7 +32,7 @@ const db = mysql.createPool({
   port: Number(process.env.DB_PORT) || 8889,
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "root",
-  database: process.env.DB_NAME || "restaurado3",
+  database: process.env.DB_NAME || "prue",
   connectionLimit: Number(process.env.DB_POOL_LIMIT) || 15,
   waitForConnections: true,
   queueLimit: 150, // Evita acumulación infinita de peticiones en RAM si MySQL se satura
@@ -214,6 +214,7 @@ app.post("/ocurrencias/registrar/modr2", async (req, res) => {
       detalle_llamada,
       agresores_detalle,
       victimas_detalle,
+      entidades_detalle,
     } = req.body || {};
 
     if (!id_usuario || !id_lugar || !id_modalidad || !descripcion || !fecha_evento) {
@@ -267,7 +268,8 @@ app.post("/ocurrencias/registrar/modr2", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   
+      unidad_encargada || null,
       fechaReportePeru,
       fecha_evento,
       estadoOcurrencia || "PENDIENTE",
@@ -366,7 +368,26 @@ app.post("/ocurrencias/registrar/modr2", async (req, res) => {
         [valuesVictimas]
       );
     }
+if (Array.isArray(entidades_detalle) && entidades_detalle.length > 0) {
+      const idsEntidadesLimpias = [
+        ...new Set(
+          entidades_detalle
+            .map((e) => parseInt(e?.id_entidad ?? e, 10))
+            .filter((id) => !Number.isNaN(id))
+        ),
+      ];
 
+      if (idsEntidadesLimpias.length > 0) {
+        const valuesEntidades = idsEntidadesLimpias.map((entId) => [
+          id_nueva_ocurrencia,
+          entId,
+        ]);
+        await connection.query(
+          "INSERT INTO detalle_entidades_ocurrencia (id_ocurrencia, id_entidad) VALUES ?",
+          [valuesEntidades]
+        );
+      }
+    }
     // 8. FOTOS YA SUBIDAS A R2 (DENTRO DE LA TRANSACCIÓN) VS LEGACY
     const fotosYaSubidas = [];
     const fotosPendientesSubir = [];
@@ -641,7 +662,7 @@ app.post("/ocurrencias/registrar/modr2paraSEG", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fechaReportePeru,
       fecha_evento,
       estadoOcurrencia,
@@ -844,7 +865,7 @@ app.post("/ocurrencias/registrar/modr2para", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fechaReportePeru,
       fecha_evento,
       estadoOcurrencia || "PENDIENTE",
@@ -4356,7 +4377,7 @@ app.post("/ocurrencias/registrar", async (req, res) => {
       parseFloat(longitud_gps) || null,
       nombre_punto_gps || null,
       referencia || null,
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento || null,
       grupo,
       v_origen,
@@ -4508,7 +4529,7 @@ app.post("/ocurrencias/registrar/cam", async (req, res) => {
       longitud_gps || 0, // GPS captado del celular
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -4711,7 +4732,7 @@ app.post("/ocurrencias/registrar/camn", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5006,7 +5027,7 @@ app.post("/ocurrencias/registrar/modalidad", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5167,7 +5188,7 @@ app.post("/ocurrencias/registrar/veh", async (req, res) => {
       latitud_gps || 0,
       longitud_gps || 0,
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5260,7 +5281,7 @@ app.post("/ocurrencias/registrar/vehiv", async (req, res) => {
       latitud_gps || "0",
       longitud_gps || "0",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo || "1",
     ]);
@@ -5469,7 +5490,7 @@ app.post("/ocurrencias/registrar/modvehib", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5588,7 +5609,7 @@ app.post("/ocurrencias/registrar/modvehirender", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5796,7 +5817,7 @@ app.post("/ocurrencias/registrar/modvehicheck", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -5908,7 +5929,7 @@ app.post("/ocurrencias/registrar/modvehi2", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -6084,7 +6105,7 @@ app.post("/ocurrencias/registrar/modvehi", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -6391,6 +6412,8 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
       nombre_lugar,
       value: idLugarFrontend,
       id_lugar: idLugarBody,
+      id_modalidad,
+      turno,
       hora_alerta,
       hora_llegada,
       hora_repliegue,
@@ -6401,8 +6424,19 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
     const { id_ocurrencia } = req.params;
 
     const idLugarDirecto = Number(idLugarBody || idLugarFrontend) || null;
+    const idModalidadFinal =
+      id_modalidad !== undefined && id_modalidad !== null && String(id_modalidad).trim() !== ""
+        ? Number(id_modalidad)
+        : null;
+    const turnoFinal = ["M", "T", "N"].includes(String(turno || "").trim().toUpperCase())
+      ? String(turno).trim().toUpperCase()
+      : null;
 
-    // Procesar y subir nuevas fotos a R2 ANTES de abrir conexión MySQL
+    if (id_modalidad !== undefined && idModalidadFinal !== null && Number.isNaN(idModalidadFinal)) {
+      return res.status(400).json({ success: false, error: "Modalidad inválida." });
+    }
+
+    // Procesar fotos base64 ANTES de abrir la transacción MySQL
     const valoresFotos = [];
     if (Array.isArray(lista_fotos)) {
       const { anio, mes } = obtenerFechaHoraPeru();
@@ -6455,7 +6489,6 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
       }
     }
 
-    // Transacción rápida en MySQL
     connection = await db.getConnection();
     await connection.beginTransaction();
 
@@ -6467,6 +6500,9 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
              (SELECT id_lugar FROM lugar WHERE nombre_lugar = ? LIMIT 1),
              id_lugar
            ),
+           id_modalidad = COALESCE(?, id_modalidad),
+           id_modalidad_inicial = COALESCE(?, id_modalidad_inicial),
+           turno = COALESCE(?, turno),
            hora_alerta = ?, 
            hora_llegada = ?, 
            hora_repliegue = ?, 
@@ -6477,6 +6513,9 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
         fecha_evento ? String(fecha_evento).split("T")[0] : null,
         idLugarDirecto,
         nombre_lugar ? String(nombre_lugar).trim() : "",
+        idModalidadFinal,
+        idModalidadFinal,
+        turnoFinal,
         hora_alerta || null,
         hora_llegada || null,
         hora_repliegue || null,
@@ -6519,7 +6558,6 @@ app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
     if (connection) connection.release();
   }
 });
-
 app.get("/catalogos/completo/unificadov", async (req, res) => {
   const { tipoLugar, idTipoP } = req.query;
 
@@ -6567,6 +6605,14 @@ app.get("/catalogos/completo/unificadov", async (req, res) => {
           FROM personal_operativo 
           WHERE estado = 1 
           ORDER BY apellido_paterno ASC
+        `),db.query(`
+          SELECT 
+            id_entidad AS value, 
+            nombre_entidad AS label,
+            tipo_entidad
+          FROM entidades 
+          WHERE estado = 1 
+          ORDER BY nombre_entidad ASC
         `),
       ];
 
@@ -6593,10 +6639,11 @@ app.get("/catalogos/completo/unificadov", async (req, res) => {
         modalidades_patrullaje: results[5][0],
         tipos_via: results[6][0],
         personal_operativo: results[7][0],
+        entidades: results[8][0],
       };
 
       if (idsTipoLugar.length > 0) {
-        resp.lugares = results[8][0];
+    resp.lugares = results[9][0];
       }
 
       return resp;
@@ -6709,6 +6756,7 @@ app.get("/catalogos/lugares", async (req, res) => {
 });
 let ocurrenciasCacheVersion = 1;
 
+// 1. MODALIDADES CON CACHÉ (15 min)
 app.get("/catalogos/modalidad", async (req, res) => {
   try {
     const rows = await obtenerConCache("cat_modalidades_simple", async () => {
@@ -6720,6 +6768,364 @@ app.get("/catalogos/modalidad", async (req, res) => {
     res.json(rows);
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// 2. LISTADO 12H: DEVUELVE id_modalidad, turno, id_lugar + CACHÉ 15s
+app.get("/ocurrencias/listar/tablasipcop-rango12h", async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page || req.query.pagina, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit || req.query.limite, 10) || 50), 50);
+    const offset = (page - 1) * limit;
+
+    const fecha_inicio = req.query.fechaInicio || req.query.fecha_inicio || "";
+    const fecha_fin = req.query.fechaFin || req.query.fecha_fin || "";
+    const idUsuarioLogueado = req.query.id_usuario ? String(req.query.id_usuario).trim() : "";
+    const filtroModalidad = req.query.filtro_modalidad ? String(req.query.filtro_modalidad).trim() : "";
+
+    const cacheKey = `rango12h_v${ocurrenciasCacheVersion}_${fecha_inicio || "12h"}_${fecha_fin || "12h"}_u${idUsuarioLogueado || "all"}_f${filtroModalidad || "all"}_p${page}_l${limit}`;
+
+    const respuesta = await obtenerConCache(
+      cacheKey,
+      async () => {
+        const whereConditions = [];
+        const paramsWhere = [];
+
+        if (fecha_inicio && fecha_fin) {
+          whereConditions.push("o.fecha_reporte BETWEEN ? AND ?");
+          paramsWhere.push(fecha_inicio, fecha_fin);
+        } else {
+          whereConditions.push(
+            "o.fecha_reporte >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), INTERVAL 12 HOUR)"
+          );
+        }
+
+        if (idUsuarioLogueado) {
+          whereConditions.push("o.id_usuario = ?");
+          paramsWhere.push(idUsuarioLogueado);
+        }
+
+        if (filtroModalidad === "SOLO_139_140") {
+          whereConditions.push("COALESCE(o.id_modalidad_inicial, o.id_modalidad) IN (139, 140)");
+        } else if (filtroModalidad === "EXCLUIR_139_140") {
+          whereConditions.push("COALESCE(o.id_modalidad_inicial, o.id_modalidad) NOT IN (139, 140)");
+        }
+
+        const whereClause = "WHERE " + whereConditions.join(" AND ");
+
+        const countSql = `
+          SELECT COUNT(o.id_ocurrencia) AS total 
+          FROM ocurrencia_registro o
+          ${whereClause}
+        `;
+
+        const sql = `
+          SELECT 
+            o.id_ocurrencia,
+            DATE_FORMAT(o.fecha_reporte, '%Y-%m-%d %H:%i:%s') AS fecha_reporte,
+            DATE_FORMAT(o.fecha_evento, '%Y-%m-%d') AS fecha_evento,
+            o.hora_alerta,
+            o.hora_llegada,
+            o.hora_repliegue,
+            o.distancia_metros,
+            o.referencia,
+            o.turno,
+            o.id_lugar,
+            COALESCE(o.id_modalidad_inicial, o.id_modalidad) AS id_modalidad,
+            o.unidad_encargada,
+            o.descripcion AS ocurrencia_descripcion,
+            o.codigo_seguimiento,
+            o.estado,
+            o.patrimonio_real,
+            o.arresto_ciudadano,
+            CONCAT(p.apellido_paterno, ' ', p.apellido_materno, ', ', p.nombres) AS persona_nombre_completo,
+            p.documento_numero AS persona_dni,
+            dlo.numero_telefono,
+            dlo.nombre_informante,
+            m.nombre AS modalidad_nombre,
+            ori.descripcion AS origen_descripcion,
+            tp.nombre AS tipo_patrullaje_nombre,
+            l.nombre_lugar,
+            v.nombre_via AS via_nombre,
+
+            
+            (SELECT CONCAT_WS(' ', pnp_sub.grado, pnp_sub.nombres, pnp_sub.apellidos)
+             FROM ocurrencia_vehiculo_detalle ovd_sub
+             INNER JOIN cat_pnp pnp_sub ON ovd_sub.id_pnp = pnp_sub.id_pnp
+             WHERE ovd_sub.id_ocurrencia = o.id_ocurrencia AND ovd_sub.id_pnp IS NOT NULL
+             LIMIT 1
+            ) AS pnp_nombre_completo,
+            (SELECT COALESCE(
+                JSON_ARRAYAGG(
+                  IF(tvh.descripcion IS NOT NULL AND tvh.descripcion != '', 
+                     CONCAT(spf.placa, ' (', tvh.descripcion, ')'), 
+                     spf.placa)
+                ),
+                JSON_ARRAY()
+              )
+             FROM ocurrencia_vehiculo_detalle ovd
+             LEFT JOIN sipcop_flota_municipal spf ON spf.id_unidad = ovd.id_unidad
+             LEFT JOIN tipo_vehiculo tvh ON ovd.id_tipo_vehiculo = tvh.id_tipo_vehiculo
+             WHERE ovd.id_ocurrencia = o.id_ocurrencia
+            ) AS vehiculos_json,
+(SELECT COALESCE(
+                JSON_ARRAYAGG(ent.nombre_entidad),
+                JSON_ARRAY()
+               )
+             FROM detalle_entidades_ocurrencia deo
+             INNER JOIN entidades ent ON deo.id_entidad = ent.id_entidad
+             WHERE deo.id_ocurrencia = o.id_ocurrencia AND ent.estado = 1
+            ) AS entidades_json,
+
+
+            (SELECT COALESCE(JSON_ARRAYAGG(camar.nombre_camara), JSON_ARRAY()) 
+             FROM detalle_camara_ocurrencia dcam 
+             INNER JOIN camara camar ON dcam.id_camara = camar.id_camara 
+             WHERE dcam.id_ocurrencia = o.id_ocurrencia
+            ) AS camaras_json,
+            (SELECT COALESCE(JSON_ARRAYAGG(f.url_imagen), JSON_ARRAY()) 
+             FROM foto_ocurrencia_registro f 
+             WHERE f.id_ocurrencia = o.id_ocurrencia AND f.url_imagen IS NOT NULL
+            ) AS fotos_json
+          FROM ocurrencia_registro o
+          LEFT JOIN usuarios_sistema us ON o.id_usuario = us.id_usuario 
+          LEFT JOIN persona p ON us.id_persona = p.id_persona
+          LEFT JOIN lugar l ON o.id_lugar = l.id_lugar
+          LEFT JOIN via v ON l.id_via = v.id_via
+          LEFT JOIN origen ori ON o.id_origen = ori.id_origen 
+          LEFT JOIN cat_modalidad m ON COALESCE(o.id_modalidad_inicial, o.id_modalidad) = m.id
+          LEFT JOIN tipo_patrullaje tp ON o.id_tipop = tp.id_tipop
+          LEFT JOIN detalle_llamada_ocurrencia dlo ON o.id_ocurrencia = dlo.id_ocurrencia
+          ${whereClause}
+          ORDER BY o.fecha_reporte DESC 
+          LIMIT ? OFFSET ?
+        `;
+
+        const [[countRows], [rows]] = await Promise.all([
+          db.query(countSql, paramsWhere),
+          db.query(sql, [...paramsWhere, limit, offset]),
+        ]);
+
+        const totalRegistros = countRows[0]?.total || 0;
+
+        const parseArr = (val) => {
+          if (!val) return [];
+          if (Array.isArray(val)) return val;
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const datosMapeados = rows.map((item) => {
+          const listaFotos = parseArr(item.fotos_json).filter((f) => f && f !== "null" && f !== "");
+          const listaCamaras = parseArr(item.camaras_json);
+          const listaVehiculos = parseArr(item.vehiculos_json);
+          let listaEntidades = [];
+
+      try {
+        if (item.entidades_json) {
+          listaEntidades = Array.isArray(item.entidades_json)
+            ? item.entidades_json
+            : JSON.parse(item.entidades_json);
+        }
+      } catch (e) {
+        listaEntidades = [];
+      }
+
+      listaEntidades = listaEntidades.filter((e) => e && e !== "null" && String(e).trim() !== "");
+
+          return {
+            ...item,
+            fecha_evento: item.fecha_evento || "S/F",
+            fecha_reporte: item.fecha_reporte || "S/F",
+            placa_con_tipo: listaVehiculos.length > 0 ? listaVehiculos.join(", ") : "Sin dato",
+            vehiculos: listaVehiculos,
+            camaras: listaCamaras,
+            entidades: listaEntidades,
+            total_fotos: listaFotos.length,
+            tiene_fotos: listaFotos.length > 0,
+            foto_principal: listaFotos[0] || null,
+            fotos: listaFotos,
+            lista_fotos: listaFotos,
+          };
+        });
+
+        return {
+          success: true,
+          total: totalRegistros,
+          paginaActual: page,
+          registrosPorPagina: limit,
+          data: datosMapeados,
+        };
+      },
+      15 * 1000
+    );
+
+    res.json(respuesta);
+  } catch (error) {
+    console.error("ERROR EN /ocurrencias/listar/tablasipcop-rango12h:", error);
+    res.status(500).json({ success: false, total: 0, data: [] });
+  }
+});
+
+// 3. EDITAR OCURRENCIA: GUARDA id_modalidad, id_modalidad_inicial Y turno + R2 FUERA DE TRANSACCIÓN
+app.put("/ocurrencias/editar/:id_ocurrencia", async (req, res) => {
+  let connection;
+  const keysSubidasR2 = [];
+
+  try {
+    const {
+      fecha_evento,
+      nombre_lugar,
+      value: idLugarFrontend,
+      id_lugar: idLugarBody,
+      id_modalidad,
+      turno,
+      hora_alerta,
+      hora_llegada,
+      hora_repliegue,
+      referencia,
+      ocurrencia_descripcion,
+      lista_fotos,
+    } = req.body || {};
+    const { id_ocurrencia } = req.params;
+
+    const idLugarDirecto = Number(idLugarBody || idLugarFrontend) || null;
+    const idModalidadFinal =
+      id_modalidad !== undefined && id_modalidad !== null && String(id_modalidad).trim() !== ""
+        ? Number(id_modalidad)
+        : null;
+    const turnoFinal = ["M", "T", "N"].includes(String(turno || "").trim().toUpperCase())
+      ? String(turno).trim().toUpperCase()
+      : null;
+
+    if (id_modalidad !== undefined && idModalidadFinal !== null && Number.isNaN(idModalidadFinal)) {
+      return res.status(400).json({ success: false, error: "Modalidad inválida." });
+    }
+
+    // Procesar fotos base64 ANTES de abrir la transacción MySQL
+    const valoresFotos = [];
+    if (Array.isArray(lista_fotos)) {
+      const { anio, mes } = obtenerFechaHoraPeru();
+
+      for (const [idx, foto] of lista_fotos.entries()) {
+        let urlImagen = typeof foto === "string" ? foto : foto?.url_imagen || foto?.url;
+        let publicId = foto?.public_id || null;
+
+        if (!urlImagen || urlImagen === "null") continue;
+
+        if (urlImagen.startsWith("data:image")) {
+          try {
+            const base64Clean = urlImagen.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+            const bufferOriginal = Buffer.from(base64Clean, "base64");
+
+            const bufferOptimizado = await sharp(bufferOriginal)
+              .rotate()
+              .resize({ width: 1200, withoutEnlargement: true })
+              .jpeg({ quality: 75 })
+              .toBuffer();
+
+            const timestamp = Date.now();
+            const randomId = crypto.randomBytes(4).toString("hex");
+            const nombreArchivo = `ocurrencias/${anio}/${mes}/${id_ocurrencia}_edit_${idx}_${timestamp}_${randomId}.jpg`;
+
+            await r2Client.send(
+              new PutObjectCommand({
+                Bucket: BUCKET_NAME,
+                Key: nombreArchivo,
+                Body: bufferOptimizado,
+                ContentType: "image/jpeg",
+              })
+            );
+
+            keysSubidasR2.push(nombreArchivo);
+            urlImagen = `${PUBLIC_DOMAIN}/${nombreArchivo}`;
+            publicId = nombreArchivo;
+          } catch (errSharp) {
+            console.error(`🔴 Error procesando imagen [${idx}]:`, errSharp.message);
+            continue;
+          }
+        } else {
+          urlImagen = urlImagen.split("?")[0];
+          if (!publicId && PUBLIC_DOMAIN && urlImagen.includes(PUBLIC_DOMAIN)) {
+            publicId = urlImagen.replace(`${PUBLIC_DOMAIN}/`, "");
+          }
+        }
+
+        valoresFotos.push([id_ocurrencia, urlImagen, publicId]);
+      }
+    }
+
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    await connection.query(
+      `UPDATE ocurrencia_registro 
+       SET fecha_evento = COALESCE(?, fecha_evento),
+           id_lugar = COALESCE(
+             ?,
+             (SELECT id_lugar FROM lugar WHERE nombre_lugar = ? LIMIT 1),
+             id_lugar
+           ),
+           id_modalidad = COALESCE(?, id_modalidad),
+           id_modalidad_inicial = COALESCE(?, id_modalidad_inicial),
+           turno = COALESCE(?, turno),
+           hora_alerta = ?, 
+           hora_llegada = ?, 
+           hora_repliegue = ?, 
+           referencia = ?, 
+           descripcion = ?
+       WHERE id_ocurrencia = ?`,
+      [
+        fecha_evento ? String(fecha_evento).split("T")[0] : null,
+        idLugarDirecto,
+        nombre_lugar ? String(nombre_lugar).trim() : "",
+        idModalidadFinal,
+        idModalidadFinal,
+        turnoFinal,
+        hora_alerta || null,
+        hora_llegada || null,
+        hora_repliegue || null,
+        referencia || "",
+        ocurrencia_descripcion || "",
+        id_ocurrencia,
+      ]
+    );
+
+    if (Array.isArray(lista_fotos)) {
+      await connection.query("DELETE FROM foto_ocurrencia_registro WHERE id_ocurrencia = ?", [
+        id_ocurrencia,
+      ]);
+
+      if (valoresFotos.length > 0) {
+        await connection.query(
+          "INSERT INTO foto_ocurrencia_registro (id_ocurrencia, url_imagen, public_id) VALUES ?",
+          [valoresFotos]
+        );
+      }
+    }
+
+    await connection.commit();
+    ocurrenciasCacheVersion++;
+
+    res.status(200).json({
+      success: true,
+      message: "Ocurrencia y fotos actualizadas correctamente",
+    });
+  } catch (error) {
+    if (connection) {
+      try { await connection.rollback(); } catch (_) {}
+    }
+    for (const key of keysSubidasR2) {
+      r2Client.send(new DeleteObjectCommand({ Bucket: BUCKET_NAME, Key: key })).catch(() => {});
+    }
+    console.error("🔴 ERROR AL EDITAR OCURRENCIA:", error.message);
+    res.status(500).json({ success: false, error: "No se pudo actualizar el registro." });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
@@ -7290,60 +7696,55 @@ app.get("/ocurrencias/listar/tablasipcop-rango", async (req, res) => {
 
 
 app.get("/ocurrencias/listar/tablasipcop-rango12h", async (req, res) => {
-  let connection;
   try {
-    connection = await db.getConnection();
-
-    const page = Math.max(1, parseInt(req.query.page || req.query.pagina) || 1);
-    const limit = Math.min(
-      Math.max(1, parseInt(req.query.limit || req.query.limite) || 50),
-      50
-    );
+    const page = Math.max(1, parseInt(req.query.page || req.query.pagina, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit || req.query.limite, 10) || 50), 50);
     const offset = (page - 1) * limit;
 
-    const fecha_inicio = req.query.fechaInicio || req.query.fecha_inicio;
-    const fecha_fin = req.query.fechaFin || req.query.fecha_fin;
-    const idUsuarioLogueado = req.query.id_usuario;
-    
-    // Parámetro de filtro recibido desde el frontend
-    const filtroModalidad = req.query.filtro_modalidad;
+    const fecha_inicio = req.query.fechaInicio || req.query.fecha_inicio || "";
+    const fecha_fin = req.query.fechaFin || req.query.fecha_fin || "";
+    const idUsuarioLogueado = req.query.id_usuario ? String(req.query.id_usuario).trim() : "";
+    const filtroModalidad = req.query.filtro_modalidad ? String(req.query.filtro_modalidad).trim() : "";
 
-    let whereConditions = [];
-    const paramsWhere = [];
+    const cacheKey = `rango12h_v${ocurrenciasCacheVersion}_${fecha_inicio || "12h"}_${fecha_fin || "12h"}_u${idUsuarioLogueado || "all"}_f${filtroModalidad || "all"}_p${page}_l${limit}`;
 
-    if (fecha_inicio && fecha_fin) {
-      whereConditions.push(`o.fecha_reporte BETWEEN ? AND ?`);
-      paramsWhere.push(fecha_inicio, fecha_fin);
-    } else {
-      whereConditions.push(`o.fecha_reporte >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), INTERVAL 12 HOUR)`);
-    }
+    const respuesta = await obtenerConCache(
+      cacheKey,
+      async () => {
+        const whereConditions = [];
+        const paramsWhere = [];
 
-    if (idUsuarioLogueado) {
-      whereConditions.push(`o.id_usuario = ?`);
-      paramsWhere.push(idUsuarioLogueado);
-    }
+        if (fecha_inicio && fecha_fin) {
+          whereConditions.push("o.fecha_reporte BETWEEN ? AND ?");
+          paramsWhere.push(fecha_inicio, fecha_fin);
+        } else {
+          whereConditions.push(
+            "o.fecha_reporte >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), INTERVAL 12 HOUR)"
+          );
+        }
 
-    // ✅ CORRECCIÓN DE STRINGS: Coincide exactamente con el estado de React ("SOLO_139_140" / "EXCLUIR_139_140")
-    // Se evalúa con COALESCE en caso de que id_modalidad_inicial sea NULL y dependa de id_modalidad
-    if (filtroModalidad === "SOLO_139_140") {
-      whereConditions.push(`COALESCE(o.id_modalidad_inicial, o.id_modalidad) IN (139, 140)`);
-    } else if (filtroModalidad === "EXCLUIR_139_140") {
-      whereConditions.push(`COALESCE(o.id_modalidad_inicial, o.id_modalidad) NOT IN (139, 140)`);
-    }
+        if (idUsuarioLogueado) {
+          whereConditions.push("o.id_usuario = ?");
+          paramsWhere.push(idUsuarioLogueado);
+        }
 
-    const whereClause = `WHERE ` + whereConditions.join(" AND ");
+        if (filtroModalidad === "SOLO_139_140") {
+          whereConditions.push("COALESCE(o.id_modalidad_inicial, o.id_modalidad) IN (139, 140)");
+        } else if (filtroModalidad === "EXCLUIR_139_140") {
+          whereConditions.push("COALESCE(o.id_modalidad_inicial, o.id_modalidad) NOT IN (139, 140)");
+        }
 
-    const countSql = `
-      SELECT COUNT(o.id_ocurrencia) AS total 
-      FROM ocurrencia_registro o
-      ${whereClause}
-    `;
-    const [countRows] = await connection.query(countSql, paramsWhere);
-    const totalRegistros = countRows[0]?.total || 0;
+        const whereClause = "WHERE " + whereConditions.join(" AND ");
 
-    const sql = `
-        SELECT 
-            o.id_ocurrencia,o.turno,
+        const countSql = `
+          SELECT COUNT(o.id_ocurrencia) AS total 
+          FROM ocurrencia_registro o
+          ${whereClause}
+        `;
+
+        const sql = `
+          SELECT 
+            o.id_ocurrencia,
             DATE_FORMAT(o.fecha_reporte, '%Y-%m-%d %H:%i:%s') AS fecha_reporte,
             DATE_FORMAT(o.fecha_evento, '%Y-%m-%d') AS fecha_evento,
             o.hora_alerta,
@@ -7351,16 +7752,17 @@ app.get("/ocurrencias/listar/tablasipcop-rango12h", async (req, res) => {
             o.hora_repliegue,
             o.distancia_metros,
             o.referencia,
+            o.turno,
+            o.id_lugar,
+            COALESCE(o.id_modalidad_inicial, o.id_modalidad) AS id_modalidad,
             o.unidad_encargada,
             o.descripcion AS ocurrencia_descripcion,
             o.codigo_seguimiento,
             o.estado,
             o.patrimonio_real,
             o.arresto_ciudadano,
-            
             CONCAT(p.apellido_paterno, ' ', p.apellido_materno, ', ', p.nombres) AS persona_nombre_completo,
             p.documento_numero AS persona_dni,
-           
             dlo.numero_telefono,
             dlo.nombre_informante,
             m.nombre AS modalidad_nombre,
@@ -7368,118 +7770,104 @@ app.get("/ocurrencias/listar/tablasipcop-rango12h", async (req, res) => {
             tp.nombre AS tipo_patrullaje_nombre,
             l.nombre_lugar,
             v.nombre_via AS via_nombre,
-            
             (SELECT CONCAT_WS(' ', pnp_sub.grado, pnp_sub.nombres, pnp_sub.apellidos)
              FROM ocurrencia_vehiculo_detalle ovd_sub
              INNER JOIN cat_pnp pnp_sub ON ovd_sub.id_pnp = pnp_sub.id_pnp
              WHERE ovd_sub.id_ocurrencia = o.id_ocurrencia AND ovd_sub.id_pnp IS NOT NULL
              LIMIT 1
             ) AS pnp_nombre_completo,
-
             (SELECT COALESCE(
                 JSON_ARRAYAGG(
-                    IF(tvh.descripcion IS NOT NULL AND tvh.descripcion != '', 
-                       CONCAT(spf.placa, ' (', tvh.descripcion, ')'), 
-                       spf.placa)
+                  IF(tvh.descripcion IS NOT NULL AND tvh.descripcion != '', 
+                     CONCAT(spf.placa, ' (', tvh.descripcion, ')'), 
+                     spf.placa)
                 ),
                 JSON_ARRAY()
-               )
+              )
              FROM ocurrencia_vehiculo_detalle ovd
              LEFT JOIN sipcop_flota_municipal spf ON spf.id_unidad = ovd.id_unidad
              LEFT JOIN tipo_vehiculo tvh ON ovd.id_tipo_vehiculo = tvh.id_tipo_vehiculo
              WHERE ovd.id_ocurrencia = o.id_ocurrencia
             ) AS vehiculos_json,
-
-            (SELECT COALESCE(
-                JSON_ARRAYAGG(camar.nombre_camara),
-                JSON_ARRAY()
-               ) 
+            (SELECT COALESCE(JSON_ARRAYAGG(camar.nombre_camara), JSON_ARRAY()) 
              FROM detalle_camara_ocurrencia dcam 
              INNER JOIN camara camar ON dcam.id_camara = camar.id_camara 
              WHERE dcam.id_ocurrencia = o.id_ocurrencia
             ) AS camaras_json,
-            
-            (SELECT COALESCE(
-                JSON_ARRAYAGG(f.url_imagen),
-                JSON_ARRAY()
-               ) 
+            (SELECT COALESCE(JSON_ARRAYAGG(f.url_imagen), JSON_ARRAY()) 
              FROM foto_ocurrencia_registro f 
              WHERE f.id_ocurrencia = o.id_ocurrencia AND f.url_imagen IS NOT NULL
             ) AS fotos_json
+          FROM ocurrencia_registro o
+          LEFT JOIN usuarios_sistema us ON o.id_usuario = us.id_usuario 
+          LEFT JOIN persona p ON us.id_persona = p.id_persona
+          LEFT JOIN lugar l ON o.id_lugar = l.id_lugar
+          LEFT JOIN via v ON l.id_via = v.id_via
+          LEFT JOIN origen ori ON o.id_origen = ori.id_origen 
+          LEFT JOIN cat_modalidad m ON COALESCE(o.id_modalidad_inicial, o.id_modalidad) = m.id
+          LEFT JOIN tipo_patrullaje tp ON o.id_tipop = tp.id_tipop
+          LEFT JOIN detalle_llamada_ocurrencia dlo ON o.id_ocurrencia = dlo.id_ocurrencia
+          ${whereClause}
+          ORDER BY o.fecha_reporte DESC 
+          LIMIT ? OFFSET ?
+        `;
 
-        FROM ocurrencia_registro o
-        LEFT JOIN usuarios_sistema us ON o.id_usuario = us.id_usuario 
-        LEFT JOIN persona p ON us.id_persona = p.id_persona
-        LEFT JOIN lugar l ON o.id_lugar = l.id_lugar
-        LEFT JOIN via v ON l.id_via = v.id_via
-        LEFT JOIN origen ori ON o.id_origen = ori.id_origen 
-        LEFT JOIN cat_modalidad m ON COALESCE(o.id_modalidad_inicial, o.id_modalidad) = m.id
-        LEFT JOIN tipo_patrullaje tp ON o.id_tipop = tp.id_tipop
-        LEFT JOIN detalle_llamada_ocurrencia dlo ON o.id_ocurrencia = dlo.id_ocurrencia
-        ${whereClause}
+        const [[countRows], [rows]] = await Promise.all([
+          db.query(countSql, paramsWhere),
+          db.query(sql, [...paramsWhere, limit, offset]),
+        ]);
 
-        ORDER BY o.fecha_reporte DESC 
-        LIMIT ? OFFSET ?
-    `;
+        const totalRegistros = countRows[0]?.total || 0;
 
-    const queryParams = [...paramsWhere, limit, offset];
-    const [rows] = await connection.query(sql, queryParams);
+        const parseArr = (val) => {
+          if (!val) return [];
+          if (Array.isArray(val)) return val;
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
 
-    const datosMapeados = rows.map((item) => {
-      let listaFotos = [];
-      let listaCamaras = [];
-      let listaVehiculos = [];
+        const datosMapeados = rows.map((item) => {
+          const listaFotos = parseArr(item.fotos_json).filter((f) => f && f !== "null" && f !== "");
+          const listaCamaras = parseArr(item.camaras_json);
+          const listaVehiculos = parseArr(item.vehiculos_json);
 
-      try {
-        if (item.fotos_json) {
-          listaFotos = Array.isArray(item.fotos_json) ? item.fotos_json : JSON.parse(item.fotos_json);
-        }
-      } catch (e) { listaFotos = []; }
+          return {
+            ...item,
+            fecha_evento: item.fecha_evento || "S/F",
+            fecha_reporte: item.fecha_reporte || "S/F",
+            placa_con_tipo: listaVehiculos.length > 0 ? listaVehiculos.join(", ") : "Sin dato",
+            vehiculos: listaVehiculos,
+            camaras: listaCamaras,
+            total_fotos: listaFotos.length,
+            tiene_fotos: listaFotos.length > 0,
+            foto_principal: listaFotos[0] || null,
+            fotos: listaFotos,
+            lista_fotos: listaFotos,
+          };
+        });
 
-      try {
-        if (item.camaras_json) {
-          listaCamaras = Array.isArray(item.camaras_json) ? item.camaras_json : JSON.parse(item.camaras_json);
-        }
-      } catch (e) { listaCamaras = []; }
+        return {
+          success: true,
+          total: totalRegistros,
+          paginaActual: page,
+          registrosPorPagina: limit,
+          data: datosMapeados,
+        };
+      },
+      15 * 1000
+    );
 
-      try {
-        if (item.vehiculos_json) {
-          listaVehiculos = Array.isArray(item.vehiculos_json) ? item.vehiculos_json : JSON.parse(item.vehiculos_json);
-        }
-      } catch (e) { listaVehiculos = []; }
-
-      listaFotos = listaFotos.filter((f) => f && f !== "null" && f !== "");
-
-      return {
-        ...item,
-        fecha_evento: item.fecha_evento || "S/F",
-        fecha_reporte: item.fecha_reporte || "S/F",
-        placa_con_tipo: listaVehiculos.length > 0 ? listaVehiculos.join(", ") : "Sin dato",
-        vehiculos: listaVehiculos,
-        camaras: listaCamaras,
-        total_fotos: listaFotos.length,
-        tiene_fotos: listaFotos.length > 0,
-        foto_principal: listaFotos[0] || null,
-        fotos: listaFotos,
-        lista_fotos: listaFotos
-      };
-    });
-
-    res.json({
-      success: true,
-      total: totalRegistros,
-      paginaActual: page,
-      registrosPorPagina: limit,
-      data: datosMapeados,
-    });
-
+    res.json(respuesta);
   } catch (error) {
-    console.error("ERROR EN /ocurrencias/listar/tablasipcop-rango:", error);
+    console.error("ERROR EN /ocurrencias/listar/tablasipcop-rango12h:", error);
     res.status(500).json({ success: false, total: 0, data: [] });
-  } finally {
-    if (connection) connection.release();
   }
 });
+
 
 app.get("/ocurrencias/listar/exportarformato", async (req, res) => {
   let connection;
@@ -8235,7 +8623,7 @@ app.post("/api/vehiculo/iniciar-servicio-checklists", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fecha_evento,
       grupo,
     ]);
@@ -8669,7 +9057,7 @@ const fechaReportePeru = new Date().toLocaleString("sv-SE", { timeZone: "America
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fechaReportePeru,// 17
       fecha_evento,
       grupo,
@@ -9060,7 +9448,7 @@ app.post(
         longitud_gps || 0,
         nombre_punto_gps || "",
         referencia || "",
-        unidad_encargada || "SERENAZGO",
+     unidad_encargada || null,
         fecha_evento,
         estadoOcurrencia,
         grupo,
@@ -9430,7 +9818,7 @@ app.post("/api/vehiculo/iniciar-servicio-checkcompleto123ss",
         longitud_gps || 0,
         nombre_punto_gps || "",
         referencia || "",
-        unidad_encargada || "SERENAZGO",
+     unidad_encargada || null,
         fecha_evento,
         estadoOcurrencia,
         grupo,
@@ -9857,7 +10245,7 @@ app.post("/api/vehiculo/iniciar-servicio", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fechaReportePeru,
       fecha_evento,
       estadoOcurrencia || "PENDIENTE",
@@ -10113,7 +10501,7 @@ app.post("/api/vehiculo/finalizar-servicio", async (req, res) => {
       longitud_gps || 0,
       nombre_punto_gps || "",
       referencia || "",
-      unidad_encargada || "SERENAZGO",
+   unidad_encargada || null,
       fechaReportePeru,
       fecha_evento,
       estadoOcurrencia || "PENDIENTE",
