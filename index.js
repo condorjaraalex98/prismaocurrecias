@@ -8171,7 +8171,7 @@ app.get("/ocurrencias/listar/exportarformato", async (req, res) => {
 
 
 
-app.get("/ocurrencias/listar/tablasipcop-avanzado", async (req, res) => {
+app.get("/ocurrencias/listar/tablasipcop-avanzadoSEG", async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || req.query.pagina, 10) || 1);
     const limit = Math.min(Math.max(1, parseInt(req.query.limit || req.query.limite, 10) || 25), 100);
@@ -8455,6 +8455,349 @@ app.get("/ocurrencias/listar/tablasipcop-avanzado", async (req, res) => {
 
 
 });
+
+const REGEX_PATRIMONIO_POSITIVO =
+  "(robo|robos|robando|rob[aá]ndole|robar|robaron|hurto|hurtos|hurtando|hurtaron|asalto|asaltos|asaltando|asaltaron|arrebato|arrebatos|arrebatando|arrebataron|raqueteo|sustracci[oó]n|sustrajeron|sustrayendo|sustra[ií]do|despojo|despojaron|autoparte|autopartes|tendero|tenderos|estafa|extorsi[oó]n|cogoteo|bujiazo|auto.?radio|emblemas)|espejos laterales|llevarse sus pertenencias|falt[aá]ndole|faltando le";
+
+const REGEX_PATRIMONIO_EXCLUIR =
+  "patrullaje sin fronteras|venta de licores|pudi[eé]ndose generar|ante cualquier intento|evitar (un |el |los )?robo|prevenir (un |el |los )?robo|olvido donde dejo|ventana[s]? abierta[s]?";
+
+const SQL_SUBTIPO_PATRIMONIO = `
+  CASE
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'autoparte|espejo|emblema|auto.?radio|tim[oó]n|consola|bater[ií]a|auto manipulado|bujiazo' THEN 'Autopartes / Vehículo'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'celular|iphone|tel[eé]fono|equipo m[oó]vil' THEN 'Celular'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'tendero|mercader[ií]a|joyas|tienda|minimarket|metro|stradivarius|mass' THEN 'Hurto en Comercio / Tendero'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'bicicleta|moto|scooter' THEN 'Bicicleta / Vehículo menor'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'laptop|mochila|cartera|billetera|pertenencias' THEN 'Pertenencias / Laptop'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'domicilio|medidor' THEN 'Domicilio / Infraestructura'
+    WHEN LOWER(COALESCE(o.descripcion, '')) REGEXP 'estafa|extorsi[oó]n' THEN 'Estafa / Extorsión'
+    ELSE 'Otro hecho patrimonial'
+  END
+`;
+
+app.get("/ocurrencias/listar/tablasipcop-avanzado", async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page || req.query.pagina, 10) || 1);
+    const limit = Math.min(Math.max(1, parseInt(req.query.limit || req.query.limite, 10) || 25), 100);
+    const offset = (page - 1) * limit;
+
+    const idUsuario = req.query.id_usuario ? String(req.query.id_usuario).trim() : "";
+    const fecRepInicio = req.query.fecha_reporte_inicio ? String(req.query.fecha_reporte_inicio).trim() : "";
+    const fecRepFin = req.query.fecha_reporte_fin ? String(req.query.fecha_reporte_fin).trim() : "";
+    const fecEvtInicio = req.query.fecha_evento_inicio ? String(req.query.fecha_evento_inicio).trim() : "";
+    const fecEvtFin = req.query.fecha_evento_fin ? String(req.query.fecha_evento_fin).trim() : "";
+
+    const modalidades = req.query.modalidades
+      ? String(req.query.modalidades).split(",").map((m) => m.trim()).filter(Boolean).sort()
+      : [];
+    const estados = req.query.estados
+      ? String(req.query.estados).split(",").map((e) => e.trim()).filter(Boolean).sort()
+      : [];
+
+    const patrimonioReal = req.query.patrimonio ? String(req.query.patrimonio).trim() : "";
+    const arrestoCiudadano = req.query.arresto ? String(req.query.arresto).trim() : "";
+    const tipoDelito = req.query.delito ? String(req.query.delito).trim() : "";
+    const subtipoFiltro = req.query.subtipo ? String(req.query.subtipo).trim() : "";
+
+    const tieneFiltroReporte = Boolean(fecRepInicio && fecRepFin);
+    const tieneFiltroEvento = Boolean(fecEvtInicio && fecEvtFin);
+
+    const rangoTag = tieneFiltroReporte
+      ? `rep_${fecRepInicio}_${fecRepFin}`
+      : tieneFiltroEvento
+        ? `evt_${fecEvtInicio}_${fecEvtFin}`
+        : "12h";
+
+    const cacheKey = [
+      "avanzado",
+      `v${ocurrenciasCacheVersion}`,
+      rangoTag,
+      `u_${idUsuario || "all"}`,
+      `m_${modalidades.join("|") || "all"}`,
+      `e_${estados.join("|") || "all"}`,
+      `pat_${patrimonioReal || "all"}`,
+      `arr_${arrestoCiudadano || "all"}`,
+      `del_${tipoDelito || "all"}`,
+      `sub_${subtipoFiltro || "all"}`,
+      `p${page}`,
+      `l${limit}`,
+    ].join("_");
+
+    const respuesta = await obtenerConCache(
+      cacheKey,
+      async () => {
+        const whereConditions = [];
+        const paramsWhere = [];
+
+        if (tieneFiltroReporte) {
+          whereConditions.push("(o.fecha_reporte >= ? AND o.fecha_reporte <= ?)");
+          paramsWhere.push(`${fecRepInicio} 00:00:00`, `${fecRepFin} 23:59:59`);
+        }
+
+        if (tieneFiltroEvento) {
+          whereConditions.push("(o.fecha_evento BETWEEN ? AND ?)");
+          paramsWhere.push(fecEvtInicio, fecEvtFin);
+        }
+
+        if (!tieneFiltroReporte && !tieneFiltroEvento) {
+          // Hora exacta de Perú (evita el desfase de +5h de NOW() en Render UTC)
+          whereConditions.push(
+            "(o.fecha_reporte >= DATE_SUB(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), INTERVAL 12 HOUR))"
+          );
+        }
+
+        if (idUsuario) {
+          whereConditions.push("(o.id_usuario = ?)");
+          paramsWhere.push(idUsuario);
+        }
+
+        if (modalidades.length > 0) {
+          const placeholders = modalidades.map(() => "?").join(",");
+          whereConditions.push(`(m.nombre IN (${placeholders}))`);
+          paramsWhere.push(...modalidades);
+        }
+
+        if (estados.length > 0) {
+          const placeholders = estados.map(() => "?").join(",");
+          whereConditions.push(`(o.estado IN (${placeholders}))`);
+          paramsWhere.push(...estados);
+        }
+
+        if (patrimonioReal) {
+          whereConditions.push("(o.patrimonio_real = ?)");
+          paramsWhere.push(patrimonioReal);
+        }
+
+        if (arrestoCiudadano) {
+          whereConditions.push("(o.arresto_ciudadano = ?)");
+          paramsWhere.push(arrestoCiudadano);
+        }
+
+        if (tipoDelito === "robo_hurto") {
+          whereConditions.push(
+            `(LOWER(COALESCE(o.descripcion, '')) REGEXP ? AND LOWER(COALESCE(o.descripcion, '')) NOT REGEXP ?)`
+          );
+          paramsWhere.push(REGEX_PATRIMONIO_POSITIVO, REGEX_PATRIMONIO_EXCLUIR);
+
+          if (subtipoFiltro) {
+            whereConditions.push(`(${SQL_SUBTIPO_PATRIMONIO}) = ?`);
+            paramsWhere.push(subtipoFiltro);
+          }
+        }
+
+        const whereClause = "WHERE " + whereConditions.join(" AND ");
+        const joinModalidadSiNecesario =
+          modalidades.length > 0 ? "LEFT JOIN cat_modalidad m ON o.id_modalidad = m.id" : "";
+
+        const campoSubtipoSelect =
+          tipoDelito === "robo_hurto"
+            ? `${SQL_SUBTIPO_PATRIMONIO} AS subtipo_patrimonio,`
+            : `NULL AS subtipo_patrimonio,`;
+
+        // Una sola consulta obtiene el conteo por estado y la suma total
+        const countEstadosSql = `
+          SELECT COALESCE(o.estado, 'SIN ESTADO') AS estado, COUNT(o.id_ocurrencia) AS cantidad
+          FROM ocurrencia_registro o
+          ${joinModalidadSiNecesario}
+          ${whereClause}
+          GROUP BY o.estado
+        `;
+
+        const sql = `
+          SELECT 
+            o.id_ocurrencia,
+            DATE_FORMAT(o.fecha_reporte, '%d/%m/%Y %H:%i:%s') AS fecha_reporte,
+            DATE_FORMAT(o.fecha_evento, '%d/%m/%Y') AS fecha_evento,
+            o.hora_alerta,
+            o.hora_llegada,
+            o.hora_repliegue,
+            o.distancia_metros,
+            o.referencia,
+            o.turno,
+            o.turnr,
+            o.turnrm,
+            pc.codigo_cuadrante,
+            o.estado,
+            o.patrimonio_real,
+            o.arresto_ciudadano,
+            o.codigo_seguimiento,
+            o.descripcion AS ocurrencia_descripcion,
+            ${campoSubtipoSelect}
+            o.estado_involucrados,
+            o.tipo_servicio_global,
+            CONCAT(o.latitud_gps, ' ', o.longitud_gps) AS coordenada,
+            o.unidad_encargada,
+            o.id_modalidad,
+            o.id_resultado_real,
+            o.id_medio_real,
+            o.id_lugar_real,
+            o.id_consecuencia_real,
+            CONCAT(p.apellido_paterno, ' ', p.apellido_materno, ', ', p.nombres) AS persona_nombre_completo,
+            p.documento_numero AS persona_dni,
+            dlo.numero_telefono,
+            dlo.nombre_informante,
+            m.nombre AS modalidad_nombre,
+            m.codigo AS codmod,
+            cesp.nombre AS cat_especifica_nombre,
+            cgen.nombre AS cat_generica_nombre,
+            ori.descripcion AS origen_descripcion,
+            tp.nombre AS tipo_patrullaje_nombre,
+            mp.nombre AS mod_patrullaje_nombre,
+            l.nombre_lugar,
+            v.nombre_via AS via_nombre,
+            c.numero_cuadra AS cuadra,
+            CONCAT(COALESCE(tv.abreviatura, ''), ' ', COALESCE(v.nombre_via, ''), ' CDRA. ', COALESCE(c.numero_cuadra, '')) AS label,
+            SR.descripcion AS resultado_des,
+            SM.descripcion AS medio_des,
+            SL.descripcion AS lugar_des,
+            SC.descripcion AS consecuencia_des,
+            (SELECT CONCAT_WS(' ', pnp_sub.grado, pnp_sub.nombres, pnp_sub.apellidos)
+             FROM ocurrencia_vehiculo_detalle ovd_sub
+             INNER JOIN cat_pnp pnp_sub ON ovd_sub.id_pnp = pnp_sub.id_pnp
+             WHERE ovd_sub.id_ocurrencia = o.id_ocurrencia AND ovd_sub.id_pnp IS NOT NULL
+             LIMIT 1
+            ) AS pnp_nombre_completo,
+            (SELECT COALESCE(
+                JSON_ARRAYAGG(
+                  IF(tvh.descripcion IS NOT NULL AND tvh.descripcion != '', 
+                     CONCAT(spf.placa, ' (', tvh.descripcion, ')'), 
+                     spf.placa)
+                ),
+                JSON_ARRAY()
+              )
+             FROM ocurrencia_vehiculo_detalle ovd
+             LEFT JOIN sipcop_flota_municipal spf ON spf.id_unidad = ovd.id_unidad
+             LEFT JOIN tipo_vehiculo tvh ON ovd.id_tipo_vehiculo = tvh.id_tipo_vehiculo
+             WHERE ovd.id_ocurrencia = o.id_ocurrencia
+            ) AS vehiculos_json,
+            (SELECT COALESCE(
+                JSON_ARRAYAGG(camar.nombre_camara),
+                JSON_ARRAY()
+              )
+             FROM detalle_camara_ocurrencia dcam
+             INNER JOIN camara camar ON dcam.id_camara = camar.id_camara
+             WHERE dcam.id_ocurrencia = o.id_ocurrencia
+            ) AS camaras_json,
+            (SELECT COALESCE(JSON_ARRAYAGG(f.url_imagen), JSON_ARRAY()) 
+             FROM foto_ocurrencia_registro f 
+             WHERE f.id_ocurrencia = o.id_ocurrencia AND f.url_imagen IS NOT NULL
+            ) AS fotos_json,
+            (SELECT CAST(COALESCE(JSON_ARRAYAGG(JSON_OBJECT(
+                'id_detalle_victima', dv_sub.id_detalle_victima,
+                'nombre_victima', dv_sub.nombre_victima,
+                'edad', dv_sub.edad,
+                'placa_victima', dv_sub.placa_victima,
+                'id_relacion_v', dv_sub.id_relacion_v
+            )), '[]') AS CHAR)
+             FROM detalle_victimas_ocurrencia dv_sub WHERE dv_sub.id_ocurrencia = o.id_ocurrencia
+            ) AS victimas_json,
+            (SELECT CAST(COALESCE(JSON_ARRAYAGG(JSON_OBJECT(
+                'id_detalle_agresor', da_sub.id_detalle_agresor,
+                'nombre_agresor', da_sub.nombre_agresor,
+                'edad', da_sub.edad,
+                'placa_agresor', da_sub.placa_agresor
+            )), '[]') AS CHAR)
+             FROM detalle_agresores_ocurrencia da_sub WHERE da_sub.id_ocurrencia = o.id_ocurrencia
+            ) AS agresores_json
+          FROM ocurrencia_registro o
+          LEFT JOIN usuarios_sistema us ON o.id_usuario = us.id_usuario 
+          LEFT JOIN persona p ON us.id_persona = p.id_persona
+          LEFT JOIN lugar l ON o.id_lugar = l.id_lugar
+          LEFT JOIN via v ON l.id_via = v.id_via
+          LEFT JOIN cuadra c ON l.id_cuadra = c.id_cuadra
+          LEFT JOIN tipo_via tv ON v.id_tipo_via = tv.id_tipo_via
+          LEFT JOIN origen ori ON o.id_origen = ori.id_origen 
+          LEFT JOIN cat_modalidad m ON o.id_modalidad = m.id
+          LEFT JOIN pnp_cuadrante pc ON l.id_pnp_cuadrante = pc.id_pnp_cuadrante
+          LEFT JOIN cat_especifica cesp ON m.especifica_id = cesp.id
+          LEFT JOIN cat_generica cgen ON cesp.generica_id = cgen.id
+          LEFT JOIN tipo_patrullaje tp ON o.id_tipop = tp.id_tipop
+          LEFT JOIN modalidad_patrullaje mp ON o.id_modalidadp = mp.id_modalidadp
+          LEFT JOIN detalle_llamada_ocurrencia dlo ON o.id_ocurrencia = dlo.id_ocurrencia
+          LEFT JOIN sipcop_resultado SR ON SR.id_resultado = o.id_resultado_real
+          LEFT JOIN sipcop_medio SM ON SM.id_medio = o.id_medio_real
+          LEFT JOIN sipcop_lugar SL ON SL.id_lugarsip = o.id_lugar_real
+          LEFT JOIN sipcop_consecuencia SC ON SC.id_consecuencia = o.id_consecuencia_real
+          ${whereClause}
+          ORDER BY o.fecha_reporte DESC 
+          LIMIT ? OFFSET ?
+        `;
+
+        const [[estadosRows], [rows]] = await Promise.all([
+          db.query(countEstadosSql, paramsWhere),
+          db.query(sql, [...paramsWhere, limit, offset]),
+        ]);
+
+        const conteosPorEstado = {};
+        let totalRegistros = 0;
+        for (const row of estadosRows) {
+          const key = String(row.estado).toUpperCase();
+          conteosPorEstado[key] = row.cantidad;
+          totalRegistros += Number(row.cantidad) || 0;
+        }
+
+       const parseArr = (val) => {
+          if (!val) return [];
+          if (Array.isArray(val)) return val;
+          try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const datosMapeados = rows.map((item) => {
+          const fotos = parseArr(item.fotos_json).filter((f) => f && f !== "null");
+          const victimas = parseArr(item.victimas_json);
+          const agresores = parseArr(item.agresores_json);
+          const vehiculos = parseArr(item.vehiculos_json).filter(Boolean);
+          const camaras = parseArr(item.camaras_json).filter(Boolean);
+
+          const primeraVictima = victimas.length > 0 ? victimas[0] : {};
+          const primerAgresor = agresores.length > 0 ? agresores[0] : {};
+
+          return {
+            ...item,
+            fotos,
+            victimas,
+            agresores,
+            vehiculos,
+            camaras,
+            placa_con_tipo: vehiculos.length > 0 ? vehiculos.join(", ") : "Sin dato",
+            nombre_victima: primeraVictima.nombre_victima || "",
+            edad_victima: primeraVictima.edad || "",
+            relacion_victima: primeraVictima.id_relacion_v || null,
+            nombre_agresor: primerAgresor.nombre_agresor || "",
+            edad_agresor: primerAgresor.edad || "",
+            placa_agresor: primerAgresor.placa_agresor || "",
+            pnp_completo: item.pnp_nombre_completo || "No asignado",
+            tiene_fotos: fotos.length > 0,
+          };
+        });
+
+        return {
+          success: true,
+          total: totalRegistros,
+          conteosPorEstado,
+          es12Horas: !(tieneFiltroReporte || tieneFiltroEvento),
+          paginaActual: page,
+          registrosPorPagina: limit,
+          data: datosMapeados,
+        };
+      },
+      20 * 1000
+    );
+
+    return res.json(respuesta);
+  } catch (error) {
+    console.error("ERROR EN LISTAR AVANZADO:", error);
+    return res.status(500).json({ success: false, total: 0, data: [] });
+  }
+});
+
+
+
 // Endpoint Integrado: Apertura de Turno con Odómetro y Checklist Obligatorio
 app.post("/api/vehiculo/iniciar-servicio-checklist", async (req, res) => {
   const {
